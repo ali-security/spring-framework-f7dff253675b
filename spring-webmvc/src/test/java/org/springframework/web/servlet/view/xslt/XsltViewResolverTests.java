@@ -22,6 +22,7 @@ import java.util.Locale;
 
 import static org.junit.Assert.*;
 
+import org.springframework.context.ApplicationContextException;
 import org.springframework.context.support.StaticApplicationContext;
 import org.springframework.util.ClassUtils;
 
@@ -47,5 +48,40 @@ public class XsltViewResolverTests {
 		XsltView view = (XsltView) viewResolver.resolveViewName(viewName, Locale.ENGLISH);
 		assertNotNull("View should not be null", view);
 		assertEquals("Incorrect URL", prefix + viewName + suffix, view.getUrl());
+	}
+
+	@Test
+	public void resolveViewWithInvalidStylesheetLocation() throws Exception {
+		StaticApplicationContext ctx = new StaticApplicationContext();
+		ctx.refresh();
+
+		XsltViewResolver viewResolver = new XsltViewResolver();
+		viewResolver.setPrefix("/" + ClassUtils.classPackageAsResourcePath(getClass()) + "/");
+		viewResolver.setSuffix(".xsl");
+		viewResolver.setApplicationContext(ctx);
+
+		assertNotNull(viewResolver.resolveViewName("products", Locale.ENGLISH));
+		assertInvalidViewName(viewResolver, "../xslt/products");
+		assertInvalidViewName(viewResolver, "..\\xslt\\products");
+		assertInvalidViewName(viewResolver, "%2e%2e/xslt/products");
+
+		XsltViewResolver noPrefixViewResolver = new XsltViewResolver();
+		noPrefixViewResolver.setSuffix(".xsl");
+		noPrefixViewResolver.setApplicationContext(ctx);
+
+		assertInvalidViewName(noPrefixViewResolver, "http://example.org/evil");
+		assertInvalidViewName(noPrefixViewResolver, "file:products");
+		assertInvalidViewName(noPrefixViewResolver, "/file:products");
+		assertInvalidViewName(noPrefixViewResolver, "classpath:org/springframework/web/servlet/view/xslt/products");
+	}
+
+	private void assertInvalidViewName(XsltViewResolver viewResolver, String viewName) throws Exception {
+		try {
+			viewResolver.resolveViewName(viewName, Locale.ENGLISH);
+			fail("Expected ApplicationContextException for view name '" + viewName + "'");
+		}
+		catch (ApplicationContextException ex) {
+			assertTrue(ex.getMessage(), ex.getMessage().startsWith("Invalid XSLT stylesheet location"));
+		}
 	}
 }
